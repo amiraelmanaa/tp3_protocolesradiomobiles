@@ -1,0 +1,11 @@
+[0/2] Re-checking globbed directories...
+ninja: no work to do.
+PING 7.0.0.2 - 56 bytes of data; 84 bytes including ICMP and IPv4 headers.
+64 bytes from 7.0.0.2: icmp_seq=0 ttl=63 time=35.928 ms
+64 bytes from 7.0.0.2: icmp_seq=1 ttl=63 time=35.928 ms
+64 bytes from 7.0.0.2: icmp_seq=2 ttl=63 time=35.928 ms
+64 bytes from 7.0.0.2: icmp_seq=3 ttl=63 time=35.928 ms
+
+--- 7.0.0.2 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 4000ms
+rtt min/avg/max/mdev = 35/35/35/0 ms

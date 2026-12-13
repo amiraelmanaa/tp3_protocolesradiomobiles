@@ -1,0 +1,152 @@
+-- Using default output directory /home/mayssa/ns-allinone-3.48/ns-3.48/build
+-- CCache is enabled.
+-- [33mProceeding without cmake-format[0m
+-- [33mNS3_BINDINGS_INSTALL_DIR was not set. The python bindings won't be installed with ./ns3 install. This setting is meant for packaging and redistribution.[0m
+-- [33mSet NS3_BINDINGS_INSTALL_DIR="/home/mayssa/.local/lib/python3.12/site-packages" to install it to the default location.[0m
+-- GSL was found.
+-- Processing contrib/ai
+-- Python include directories: /usr/include/python3.12
+-- Python library directories: /usr/lib/x86_64-linux-gnu
+-- Could NOT find pybind11 (missing: pybind11_DIR)
+-- [33mSkipping contrib/ai: pybind11 not found[0m
+-- Processing contrib/aqm-eval-suite
+-- Processing contrib/defiance
+-- Could NOT find pybind11 (missing: pybind11_DIR)
+-- [33mSkipping contrib/defiance: pybind11 not found[0m
+-- Processing contrib/first-order-buildings-aware-path-loss
+-- Processing contrib/lorawan
+-- Processing contrib/netsimulyzer
+-- Processing contrib/nr
+-- Search-free PMI selection requires pyttb and pybind11, and only works on Unix
+-- Processing contrib/oran
+-- [33mfind_external_library: Torch was not found. Missing headers: "torch/script.h" and missing libraries: "torch".[0m
+-- [33mfind_external_library: OnnxRuntime was not found. Missing headers: "cpu_provider_factory.h" and missing libraries: "onnxruntime".[0m
+-- Processing contrib/quantum
+-- Quantum++ include dir: 
+-- Crypto++ include dir: 
+-- Processing contrib/remote-simulator-impl
+-- Boost Asynchronous IO (ASIO) have been found.
+-- Processing contrib/road-traffic-flow
+-- Processing contrib/sip
+-- Processing contrib/uart-net-device
+-- Boost Asynchronous IO (ASIO) have been found.
+-- Processing contrib/vr-app
+-- Processing contrib/wban
+-- Processing contrib/wimax
+-- Processing contrib/zero-trust-iot
+-- Crypto++ support explicitly disabled (NS3_CRYPTOPP=OFF)
+-- Processing src/visualizer
+-- [33mNS3_BINDINGS_INSTALL_DIR was not set. The visualizer python module won't be installed with ./ns3 install.[0m
+-- Processing src/antenna
+-- Standard library Bessel function has been found
+-- Processing src/aodv
+-- Processing src/applications
+-- Processing src/bridge
+-- Processing src/brite
+-- [33mSkipping src/brite[0m
+-- Processing src/buildings
+-- Processing src/click
+-- [33mSkipping src/click[0m
+-- Processing src/config-store
+-- Processing src/core
+-- Boost Units have been found.
+-- Processing src/csma
+-- Processing src/csma-layout
+-- Processing src/dsdv
+-- Processing src/dsr
+-- Processing src/energy
+-- Processing src/fd-net-device
+-- Checking for module 'libdpdk'
+--   Package 'libdpdk', required by 'virtual:world', not found
+-- Processing src/flow-monitor
+-- Processing src/internet
+-- Processing src/internet-apps
+-- Processing src/lr-wpan
+-- Processing src/lte
+-- Processing src/mesh
+-- Processing src/mobility
+-- Processing src/netanim
+-- Processing src/network
+-- Processing src/nix-vector-routing
+-- Processing src/olsr
+-- Processing src/openflow
+-- [33mSkipping src/openflow[0m
+-- Processing src/point-to-point
+-- Processing src/point-to-point-layout
+-- Processing src/propagation
+-- Processing src/sixlowpan
+-- Processing src/spectrum
+-- Sionna supports requires extra dependencies: sionna.rt pybind11
+-- Processing src/stats
+-- Processing src/tap-bridge
+-- Processing src/test
+-- Processing src/topology-read
+-- Processing src/traffic-control
+-- Processing src/uan
+-- Processing src/virtual-net-device
+-- Processing src/wifi
+-- Processing src/zigbee
+-- ---- Summary of ns-3 settings:
+Build profile                 : default
+Build directory               : /home/mayssa/ns-allinone-3.48/ns-3.48/build
+Build with runtime asserts    : [32mON[0m
+Build with runtime logging    : [32mON[0m
+Build version embedding       : OFF (not requested)
+BRITE Integration             : [31mOFF (Missing headers: "Brite.h" and missing libraries: "brite")[0m
+DES Metrics event collection  : OFF (not requested)
+DPDK NetDevice                : OFF (not requested)
+Emulation FdNetDevice         : [32mON[0m
+Examples                      : [32mON[0m
+File descriptor NetDevice     : [32mON[0m
+GNU Scientific Library (GSL)  : [32mON[0m
+GtkConfigStore                : [32mON[0m
+LibXml2 support               : [32mON[0m
+MPI Support                   : OFF (not requested)
+ns-3 Click Integration        : [31mOFF (Missing headers: "simclick.h" and missing libraries: "nsclick click")[0m
+ns-3 OpenFlow Integration     : [31mOFF (Missing headers: "openflow.h" and missing libraries: "openflow")[0m
+Netmap emulation FdNetDevice  : [31mOFF (missing dependency)[0m
+PyViz visualizer              : [32mON[0m
+Python Bindings               : [32mON[0m
+SQLite support                : [32mON[0m
+Eigen3 support                : [32mON[0m
+Tap Bridge                    : [32mON[0m
+Tap FdNetDevice               : [32mON[0m
+Tests                         : [32mON[0m
+
+
+Modules configured to be built:
+antenna                   aodv                      applications              
+aqm-eval-suite            bridge                    buildings                 
+config-store              core                      csma                      
+csma-layout               dsdv                      dsr                       
+energy                    fd-net-device             flow-monitor              
+internet                  internet-apps             lorawan                   
+lr-wpan                   lte                       mesh                      
+mobility                  netanim                   netsimulyzer              
+network                   nix-vector-routing        nr                        
+olsr                      oran                      point-to-point            
+point-to-point-layout     propagation               road-traffic-flow         
+server-simulator-impl     sip                       sixlowpan                 
+spectrum                  stats                     tap-bridge                
+test                      topology-read             traffic-control           
+uan                       uart-net-device           virtual-net-device        
+visualizer                vr-app                    wban                      
+wifi                      wimax                     zigbee                    
+first-order-buildings-aware-path-loss
+
+
+Modules that cannot be built:
+ai                        brite                     click                     
+defiance                  mpi                       openflow                  
+quantum                   remote-simulator-impl     zero-trust-iot            
+
+
+
+-- Configuring done (4.4s)
+-- Generating done (0.9s)
+-- Build files have been written to: /home/mayssa/ns-allinone-3.48/ns-3.48/cmake-cache
+[0/2] Re-checking globbed directories...
+[1/2] Building CXX object scratch/CMakeFiles/scratch_tp3_mayssa_a6_handover.dir/tp3_mayssa_a6_handover.cc.o
+[2/2] Linking CXX executable /home/mayssa/ns-allinone-3.48/ns-3.48/build/scratch/ns3.48-tp3_mayssa_a6_handover-default
+HANDOVER_START t=14.28 s imsi=1 srcCell=1 rnti=1 targetCell=2 ueX=528.4 m
+HANDOVER_END_OK t=14.2842 s imsi=1 newCell=2 rnti=1 ueX=528.526 m
