@@ -1,0 +1,286 @@
+#include "ns3/core-module.h"
+#include "ns3/network-module.h"
+#include "ns3/internet-module.h"
+#include "ns3/mobility-module.h"
+#include "ns3/lte-module.h"
+#include "ns3/wifi-module.h"
+#include "ns3/point-to-point-module.h"
+#include "ns3/applications-module.h"
+#include "ns3/flow-monitor-module.h"
+#include <fstream>
+#include <algorithm>
+
+using namespace ns3;
+
+NS_LOG_COMPONENT_DEFINE("Tp3EmnaB3Seuil");
+
+std::ofstream rxTraceFile;
+std::ofstream handoverLogFile;
+
+// État courant pour la décision de bascule (false = LTE, true = Wi-Fi)
+bool isUsingWifi = false;
+uint32_t switchCount = 0;
+
+// Dernier chemin physique réellement emprunté à l'arrivée sur le Remote Host
+bool g_lastRxViaWifi = false;
+
+void RxViaWifiPath(Ptr<const Packet> p) {
+    g_lastRxViaWifi = true;
+}
+
+void RxViaLtePath(Ptr<const Packet> p) {
+    g_lastRxViaWifi = false;
+}
+
+void RxPacketCallback(Ptr<const Packet> packet, const Address &from) {
+    rxTraceFile << Simulator::Now().GetSeconds() << ","
+                << packet->GetSize() << ","
+                << (g_lastRxViaWifi ? 1 : 0) << "\n";
+}
+
+// Trace d'association Wi-Fi de l'UE à l'AP
+void AssocCallback(Mac48Address bssid) {
+    std::cout << "[t = " << Simulator::Now().GetSeconds()
+              << " s] UE associé à l'AP Wi-Fi (BSSID = " << bssid << ")\n";
+}
+
+// Remplace TOUTES les routes par défaut au lieu d'en empiler une nouvelle
+void SwitchDefaultRoute(Ptr<Ipv4StaticRouting> r, Ipv4Address gw, uint32_t ifIdx) {
+    for (uint32_t i = 0; i < r->GetNRoutes(); ) {
+        if (r->GetRoute(i).IsDefault()) {
+            r->RemoveRoute(i);
+        } else {
+            ++i;
+        }
+    }
+    r->SetDefaultRoute(gw, ifIdx);
+}
+
+// Fonction périodique de bascule à seuil unique (50 m)
+void CheckOffloadCondition(Ptr<Node> ue, Ptr<Node> ap,
+                           Ptr<Ipv4StaticRouting> ueRouting,
+                           Ipv4Address wifiGw, uint32_t wifiIfIndex,
+                           Ipv4Address lteGw, uint32_t lteIfIndex,
+                           double distanceThreshold) {
+    double distance = ue->GetObject<MobilityModel>()->GetDistanceFrom(ap->GetObject<MobilityModel>());
+    double now = Simulator::Now().GetSeconds();
+
+    if (distance < distanceThreshold) {
+        if (!isUsingWifi) {
+            isUsingWifi = true;
+            switchCount++;
+            std::cout << "[t = " << now << " s] Bascule LTE -> WiFi (distance = " << distance << " m)\n";
+            handoverLogFile << now << ",LTE_TO_WIFI," << distance << "\n";
+            SwitchDefaultRoute(ueRouting, wifiGw, wifiIfIndex);
+        }
+    } else {
+        if (isUsingWifi) {
+            isUsingWifi = false;
+            switchCount++;
+            std::cout << "[t = " << now << " s] Bascule WiFi -> LTE (distance = " << distance << " m)\n";
+            handoverLogFile << now << ",WIFI_TO_LTE," << distance << "\n";
+            SwitchDefaultRoute(ueRouting, lteGw, lteIfIndex);
+        }
+    }
+
+    Simulator::Schedule(Seconds(0.5), &CheckOffloadCondition,
+                        ue, ap, ueRouting, wifiGw, wifiIfIndex, lteGw, lteIfIndex, distanceThreshold);
+}
+
+int main(int argc, char *argv[]) {
+    RngSeedManager::SetSeed(1);
+    RngSeedManager::SetRun(1);
+
+    double simTime = 45.0;
+    double distanceThreshold = 50.0; // Seuil unique : 50 m
+
+    // 1. LTE & EPC
+    Ptr<LteHelper> lteHelper = CreateObject<LteHelper>();
+    Ptr<PointToPointEpcHelper> epcHelper = CreateObject<PointToPointEpcHelper>();
+    lteHelper->SetEpcHelper(epcHelper);
+    Ptr<Node> pgw = epcHelper->GetPgwNode();
+
+    // 2. Remote Host
+    NodeContainer remoteHostContainer;
+    remoteHostContainer.Create(1);
+    Ptr<Node> remoteHost = remoteHostContainer.Get(0);
+    InternetStackHelper internet;
+    internet.Install(remoteHostContainer);
+
+    PointToPointHelper p2ph;
+    p2ph.SetDeviceAttribute("DataRate", DataRateValue(DataRate("100Gb/s")));
+    p2ph.SetDeviceAttribute("Mtu", UintegerValue(1500));
+    p2ph.SetChannelAttribute("Delay", TimeValue(MilliSeconds(10)));
+    NetDeviceContainer pgwRemoteDevices = p2ph.Install(pgw, remoteHost);
+
+    Ipv4AddressHelper ipv4h;
+    ipv4h.SetBase("1.0.0.0", "255.0.0.0");
+    Ipv4InterfaceContainer pgwRemoteIpIface = ipv4h.Assign(pgwRemoteDevices);
+    Ipv4Address remoteHostAddr = pgwRemoteIpIface.GetAddress(1);
+
+    // 3. Nœuds : eNodeB, AP Wi-Fi, UE
+    NodeContainer enbNodes;
+    enbNodes.Create(1);
+    NodeContainer apNodes;
+    apNodes.Create(1);
+    NodeContainer ueNodes;
+    ueNodes.Create(1);
+
+    // Liaison AP Wi-Fi <-> Remote Host
+    internet.Install(apNodes);
+    NetDeviceContainer apRemoteDevices = p2ph.Install(apNodes.Get(0), remoteHost);
+    ipv4h.SetBase("2.0.0.0", "255.0.0.0");
+    Ipv4InterfaceContainer apRemoteIpIface = ipv4h.Assign(apRemoteDevices);
+
+    // 4. Mobilité
+    MobilityHelper mobility;
+    Ptr<ListPositionAllocator> posAlloc = CreateObject<ListPositionAllocator>();
+    posAlloc->Add(Vector(0.0, 0.0, 30.0));    // eNodeB
+    posAlloc->Add(Vector(150.0, 0.0, 3.0));   // AP Wi-Fi
+    mobility.SetPositionAllocator(posAlloc);
+    mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+    mobility.Install(enbNodes);
+    mobility.Install(apNodes);
+
+    mobility.SetMobilityModel("ns3::ConstantVelocityMobilityModel");
+    mobility.Install(ueNodes);
+    Ptr<ConstantVelocityMobilityModel> ueMob = ueNodes.Get(0)->GetObject<ConstantVelocityMobilityModel>();
+    ueMob->SetPosition(Vector(50.0, 10.0, 1.5));
+    ueMob->SetVelocity(Vector(5.0, 0.0, 0.0));
+
+    // 5. Interfaces LTE et Wi-Fi sur l'UE
+    internet.Install(ueNodes);
+
+    NetDeviceContainer enbLteDevs = lteHelper->InstallEnbDevice(enbNodes);
+    NetDeviceContainer ueLteDevs = lteHelper->InstallUeDevice(ueNodes);
+    Ipv4InterfaceContainer ueLteIpIface = epcHelper->AssignUeIpv4Address(ueLteDevs);
+    lteHelper->Attach(ueLteDevs);
+    lteHelper->EnableTraces();
+
+    YansWifiChannelHelper wifiChannel = YansWifiChannelHelper::Default();
+    YansWifiPhyHelper wifiPhy;
+    wifiPhy.SetChannel(wifiChannel.Create());
+
+    WifiHelper wifi;
+    wifi.SetStandard(WIFI_STANDARD_80211n);
+    WifiMacHelper wifiMac;
+    Ssid ssid = Ssid("offload-ap");
+
+    wifiMac.SetType("ns3::StaWifiMac", "Ssid", SsidValue(ssid), "ActiveProbing", BooleanValue(false));
+    NetDeviceContainer ueWifiDev = wifi.Install(wifiPhy, wifiMac, ueNodes);
+
+    wifiMac.SetType("ns3::ApWifiMac", "Ssid", SsidValue(ssid));
+    NetDeviceContainer apWifiDev = wifi.Install(wifiPhy, wifiMac, apNodes);
+
+    Ipv4AddressHelper ipv4Wifi;
+    ipv4Wifi.SetBase("10.0.1.0", "255.255.255.0");
+    Ipv4InterfaceContainer ueWifiIpIface = ipv4Wifi.Assign(ueWifiDev);
+    Ipv4InterfaceContainer apWifiIpIface = ipv4Wifi.Assign(apWifiDev);
+
+    // 6. Routage IP
+    Ipv4StaticRoutingHelper routingHelper;
+    Ptr<Ipv4> ueIpv4 = ueNodes.Get(0)->GetObject<Ipv4>();
+    Ptr<Ipv4StaticRouting> ueRouting = routingHelper.GetStaticRouting(ueIpv4);
+
+    uint32_t lteIfIndex = ueIpv4->GetInterfaceForDevice(ueLteDevs.Get(0));
+    uint32_t wifiIfIndex = ueIpv4->GetInterfaceForDevice(ueWifiDev.Get(0));
+    Ipv4Address lteGw = epcHelper->GetUeDefaultGatewayAddress();
+    Ipv4Address wifiGw = apWifiIpIface.GetAddress(0); // Passerelle = AP Wi-Fi
+
+    SwitchDefaultRoute(ueRouting, lteGw, lteIfIndex);
+
+    // Route sur l'AP vers 1.0.0.0/8 (Remote Host)
+    Ptr<Ipv4> apIpv4 = apNodes.Get(0)->GetObject<Ipv4>();
+    Ptr<Ipv4StaticRouting> apRouting = routingHelper.GetStaticRouting(apIpv4);
+    uint32_t apP2pIfIndex = apIpv4->GetInterfaceForDevice(apRemoteDevices.Get(0));
+    apRouting->AddNetworkRouteTo(Ipv4Address("1.0.0.0"), Ipv4Mask("255.0.0.0"),
+                                 apRemoteIpIface.GetAddress(1), apP2pIfIndex);
+
+    Ptr<Ipv4StaticRouting> remoteRouting = routingHelper.GetStaticRouting(remoteHost->GetObject<Ipv4>());
+    remoteRouting->AddNetworkRouteTo(Ipv4Address("7.0.0.0"), Ipv4Mask("255.0.0.0"), 1);
+    remoteRouting->AddNetworkRouteTo(Ipv4Address("10.0.1.0"), Ipv4Mask("255.255.255.0"), 2);
+
+    // 7. Trafic applicatif UDP CBR 2 Mbps
+    uint16_t port = 5000;
+    PacketSinkHelper sinkHelper("ns3::UdpSocketFactory", InetSocketAddress(Ipv4Address::GetAny(), port));
+    ApplicationContainer sinkApp = sinkHelper.Install(remoteHost);
+    sinkApp.Start(Seconds(0.5));
+    sinkApp.Stop(Seconds(simTime));
+
+    // Connexion des traces MacRx côté Remote Host
+    apRemoteDevices.Get(1)->TraceConnectWithoutContext("MacRx", MakeCallback(&RxViaWifiPath));
+    pgwRemoteDevices.Get(1)->TraceConnectWithoutContext("MacRx", MakeCallback(&RxViaLtePath));
+
+    rxTraceFile.open("rx_packets_b3.csv");
+    rxTraceFile << "Time,Bytes,Interface\n";
+    handoverLogFile.open("switches_b3.csv");
+    handoverLogFile << "Time,Event,Distance\n";
+
+    sinkApp.Get(0)->TraceConnectWithoutContext("Rx", MakeCallback(&RxPacketCallback));
+
+    OnOffHelper onoff("ns3::UdpSocketFactory", InetSocketAddress(remoteHostAddr, port));
+    onoff.SetConstantRate(DataRate("2Mbps"), 1024);
+    ApplicationContainer clientApp = onoff.Install(ueNodes.Get(0));
+    clientApp.Start(Seconds(1.0));
+    clientApp.Stop(Seconds(simTime));
+
+    // 8. Planification de la vérification toutes les 0.5 s
+    Simulator::Schedule(Seconds(0.5), &CheckOffloadCondition,
+                        ueNodes.Get(0), apNodes.Get(0),
+                        ueRouting, wifiGw, wifiIfIndex, lteGw, lteIfIndex,
+                        distanceThreshold);
+
+    // Diagnostic : affichage de la table de routage de l'UE à t = 31.0 s (1 s après le retour sur LTE)
+    Simulator::Schedule(Seconds(31.0), [ueRouting]() {
+        std::cout << "\n--- Table de routage de l'UE à t = 31.0 s ---\n";
+        ueRouting->PrintRoutingTable(Create<OutputStreamWrapper>(&std::cout));
+        std::cout << "----------------------------------------------\n";
+    });
+
+    // Trace d'association Wi-Fi
+    Config::ConnectWithoutContext(
+        "/NodeList/*/DeviceList/*/$ns3::WifiNetDevice/Mac/$ns3::StaWifiMac/Assoc",
+        MakeCallback(&AssocCallback));
+
+    // 9. FlowMonitor
+    FlowMonitorHelper flowmon;
+    Ptr<FlowMonitor> monitor = flowmon.InstallAll();
+
+    Simulator::Stop(Seconds(simTime));
+    Simulator::Run();
+
+    std::cout << "\nNombre total de bascules : " << switchCount << "\n";
+
+    // Agrégation des flux dans FlowMonitor
+    monitor->CheckForLostPackets();
+    Ptr<Ipv4FlowClassifier> classifier = DynamicCast<Ipv4FlowClassifier>(flowmon.GetClassifier());
+    FlowMonitor::FlowStatsContainer stats = monitor->GetFlowStats();
+
+    uint64_t totTx = 0, totRx = 0, totRxBytes = 0;
+    double totDelay = 0.0, firstTx = 1e9, lastRx = 0.0;
+
+    for (auto const &flow : stats) {
+        Ipv4FlowClassifier::FiveTuple t = classifier->FindFlow(flow.first);
+        if (t.destinationPort != port) continue;
+        std::cout << "  Sous-flux " << t.sourceAddress << " -> " << t.destinationAddress
+                  << " : tx=" << flow.second.txPackets << " rx=" << flow.second.rxPackets << "\n";
+        totTx += flow.second.txPackets;
+        totRx += flow.second.rxPackets;
+        totRxBytes += flow.second.rxBytes;
+        totDelay += flow.second.delaySum.GetSeconds();
+        firstTx = std::min(firstTx, flow.second.timeFirstTxPacket.GetSeconds());
+        lastRx  = std::max(lastRx,  flow.second.timeLastRxPacket.GetSeconds());
+    }
+
+    if (totRx > 0 && lastRx > firstTx) {
+        std::cout << "TOTAL : émis " << totTx << " | reçus " << totRx
+                  << " | perdus " << (totTx - totRx) << "\n";
+        std::cout << "Débit moyen : " << (totRxBytes * 8.0) / ((lastRx - firstTx) * 1e6) << " Mbps"
+                  << " | Délai moyen : " << (totDelay / totRx) * 1000.0 << " ms\n";
+    }
+
+    rxTraceFile.close();
+    handoverLogFile.close();
+    Simulator::Destroy();
+    return 0;
+}
